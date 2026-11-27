@@ -29,7 +29,10 @@ data class Row(
     val badgeColor: Int = 0
 )
 
-class RowAdapter(private val onClick: (Row) -> Unit) : RecyclerView.Adapter<RowAdapter.VH>() {
+class RowAdapter(
+    private val onLongClick: ((Row) -> Unit)? = null,
+    private val onClick: (Row) -> Unit
+) : RecyclerView.Adapter<RowAdapter.VH>() {
 
     private var rows: List<Row> = emptyList()
 
@@ -63,5 +66,56 @@ class RowAdapter(private val onClick: (Row) -> Unit) : RecyclerView.Adapter<RowA
             holder.badge.background.mutate().setTint(row.badgeColor)
         }
         holder.itemView.setOnClickListener { onClick(row) }
+        holder.itemView.setOnLongClickListener {
+            onLongClick?.invoke(row)
+            onLongClick != null
+        }
+    }
+}
+
+/** Remplit un groupe de filtres (puces) ; [onChoix] reçoit l'index de la puce choisie. */
+fun com.google.android.material.chip.ChipGroup.remplir(
+    libelles: List<String>, selection: Int, onChoix: (Int) -> Unit
+) {
+    if (childCount != libelles.size) {
+        removeAllViews()
+        libelles.forEachIndexed { i, texte ->
+            val chip = com.google.android.material.chip.Chip(context)
+            chip.id = android.view.View.generateViewId()
+            chip.text = texte
+            chip.isCheckable = true
+            chip.setOnClickListener { onChoix(i) }
+            addView(chip)
+        }
+    } else {
+        libelles.forEachIndexed { i, texte -> (getChildAt(i) as com.google.android.material.chip.Chip).text = texte }
+    }
+    (getChildAt(selection) as? com.google.android.material.chip.Chip)?.isChecked = true
+}
+
+/** Affiche les messages (Event) d'un ViewModel en Toast. */
+fun androidx.lifecycle.LifecycleOwner.afficherMessages(
+    context: android.content.Context,
+    vm: tn.isetrades.isetcare.ui.viewmodel.BaseViewModel
+) {
+    vm.message.observe(this, tn.isetrades.isetcare.ui.viewmodel.EventObserver { texte ->
+        android.widget.Toast.makeText(context, texte, android.widget.Toast.LENGTH_LONG).show()
+    })
+}
+
+/** Message sous le formulaire de connexion / inscription : attente du serveur ou erreur. */
+fun afficherEtat(zone: TextView, etat: tn.isetrades.isetcare.ui.viewmodel.AuthEtat) {
+    when (etat) {
+        is tn.isetrades.isetcare.ui.viewmodel.AuthEtat.Chargement -> {
+            zone.text = "Connexion au serveur…"
+            zone.setTextColor(zone.context.getColor(R.color.muted))
+            zone.visibility = View.VISIBLE
+        }
+        is tn.isetrades.isetcare.ui.viewmodel.AuthEtat.Erreur -> {
+            zone.text = etat.message
+            zone.setTextColor(zone.context.getColor(R.color.danger))
+            zone.visibility = View.VISIBLE
+        }
+        else -> zone.visibility = View.GONE
     }
 }

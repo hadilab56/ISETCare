@@ -78,17 +78,63 @@
             android:layout_height="wrap_content"
             android:text="Se connecter" />
 
+        <ProgressBar
+            android:id="@+id/progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
+
         <TextView
-            style="@style/Label"
+            android:id="@+id/btnRegister"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="16dp"
+            android:padding="8dp"
+            android:text="Pas encore de compte ? Créer un compte"
+            android:textColor="@color/teal"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnServer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="32dp"
-            android:text="Comptes de démonstration (touchez pour remplir)" />
+            android:padding="8dp"
+            android:text="Paramètres du serveur"
+            android:textColor="@color/teal"
+            android:textSize="13sp" />
 
         <LinearLayout
-            android:id="@+id/demoAccounts"
+            android:id="@+id/serverPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Adresse du serveur ISETCare" />
+
+            <EditText
+                android:id="@+id/server"
+                style="@style/Field"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="http://10.0.2.2:8081/"
+                android:importantForAutofill="no"
+                android:inputType="textUri" />
+
+            <TextView
+                style="@style/Sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Émulateur : http://10.0.2.2:8081/ · Téléphone : adresse IP du PC sur le même Wi-Fi, ex. http://192.168.1.20:8081/" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

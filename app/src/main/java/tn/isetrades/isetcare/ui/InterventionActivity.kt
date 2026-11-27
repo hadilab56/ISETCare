@@ -4,58 +4,55 @@ import android.os.Bundle
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
-import android.widget.Toast
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.switchmaterial.SwitchMaterial
 import tn.isetrades.isetcare.R
-import tn.isetrades.isetcare.data.DataStore
 import tn.isetrades.isetcare.data.Formats
+import tn.isetrades.isetcare.ui.viewmodel.EventObserver
+import tn.isetrades.isetcare.ui.viewmodel.InterventionViewModel
+import tn.isetrades.isetcare.ui.viewmodel.ViewModelFactory
 
-/** M07 · Mon intervention : diagnostic, action, résultat et coût. */
+/** M07 · Mon intervention : diagnostic, action, résultat et coût (POST). */
 class InterventionActivity : AppCompatActivity() {
 
+    private val vm: InterventionViewModel by viewModels {
+        ViewModelFactory.de(this, intent.getLongExtra(EXTRA_ID, 0L))
+    }
     private var debut = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_intervention)
-        val store = DataStore.get(this)
-        val r = store.reclamation(intent.getLongExtra(EXTRA_ID, 0L))
-        if (r == null) {
-            finish()
-            return
-        }
-        val e = store.equipement(r.equipementId)
         debut = savedInstanceState?.getLong("debut") ?: System.currentTimeMillis()
 
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
-        findViewById<TextView>(R.id.mission).text =
-            "${r.numero} · ${e?.code ?: "?"} · ${e?.salle ?: ""}\n${r.description}"
         findViewById<TextView>(R.id.debut).text = Formats.heureDate(debut)
 
         val diagnostic = findViewById<EditText>(R.id.diagnostic)
         val action = findViewById<EditText>(R.id.action)
         val cout = findViewById<EditText>(R.id.cout)
         val resolu = findViewById<SwitchMaterial>(R.id.resolu)
+        val btnSave = findViewById<View>(R.id.btnSave)
 
-        findViewById<View>(R.id.btnSave).setOnClickListener {
-            if (diagnostic.text.isBlank()) {
-                diagnostic.error = "Diagnostic obligatoire."
-                return@setOnClickListener
-            }
-            if (action.text.isBlank()) {
-                action.error = "Action obligatoire."
-                return@setOnClickListener
-            }
-            val montant = cout.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0
-            val ok = store.enregistrerIntervention(
-                r.id, diagnostic.text.toString(), action.text.toString(),
-                montant, resolu.isChecked, debut
+        vm.ui.observe(this) { ui ->
+            ui ?: return@observe
+            val e = ui.equipement
+            findViewById<TextView>(R.id.mission).text =
+                "${ui.reclamation.numero} · ${e?.code ?: "?"} · ${e?.salle ?: ""}\n${ui.reclamation.description}"
+        }
+        vm.chargement.observe(this) { btnSave.isEnabled = !it }
+        vm.termine.observe(this, EventObserver { finish() })
+        afficherMessages(this, vm)
+
+        btnSave.setOnClickListener {
+            val erreurs = vm.enregistrer(
+                diagnostic.text.toString(), action.text.toString(), cout.text.toString(), resolu.isChecked, debut
             )
-            val message = if (ok) "Intervention enregistrée." else "Cette réclamation ne vous est pas affectée."
-            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-            finish()
+            diagnostic.error = erreurs["diagnostic"]
+            action.error = erreurs["action"]
+            cout.error = erreurs["cout"]
         }
     }
 

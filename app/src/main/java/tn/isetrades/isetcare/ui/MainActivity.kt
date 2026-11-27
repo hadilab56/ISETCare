@@ -4,25 +4,44 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import tn.isetrades.isetcare.R
-import tn.isetrades.isetcare.data.DataStore
+import tn.isetrades.isetcare.ui.viewmodel.AuthViewModel
+import tn.isetrades.isetcare.ui.viewmodel.NotificationsViewModel
+import tn.isetrades.isetcare.ui.viewmodel.ViewModelFactory
 
-/** Écran principal : Accueil · Scanner · Suivi · Agenda. */
+/**
+ * Écran principal. L'affichage est conditionné par la session :
+ * authViewModel.authenticatedUser.observe(...) renvoie à la connexion dès que l'utilisateur
+ * se déconnecte ou que son jeton expire (401).
+ */
 class MainActivity : AppCompatActivity() {
+
+    private val authViewModel: AuthViewModel by viewModels { ViewModelFactory.de(this) }
+    private val notificationsViewModel: NotificationsViewModel by viewModels { ViewModelFactory.de(this) }
+    private var nonLues = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (DataStore.get(this).currentUser() == null) {
-            startActivity(Intent(this, LoginActivity::class.java))
-            finish()
-            return
-        }
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById<MaterialToolbar>(R.id.toolbar))
+
+        authViewModel.authenticatedUser.observe(this) { user ->
+            if (user == null) {
+                startActivity(Intent(this, LoginActivity::class.java))
+                finish()
+            }
+        }
+
+        // Nombre de notifications non lues dans le titre du menu
+        notificationsViewModel.nonLues.observe(this) { n ->
+            nonLues = n
+            invalidateOptionsMenu()
+        }
 
         val nav = findViewById<BottomNavigationView>(R.id.bottomNav)
         nav.setOnItemSelectedListener { item ->
@@ -30,6 +49,11 @@ class MainActivity : AppCompatActivity() {
             true
         }
         if (savedInstanceState == null) show(R.id.nav_home)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        notificationsViewModel.rafraichir()
     }
 
     private fun show(itemId: Int) {
@@ -46,6 +70,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main_menu, menu)
+        menu.findItem(R.id.action_notifications)?.let { item ->
+            item.title = if (nonLues > 0) "Notifications ($nonLues)" else "Notifications"
+        }
         return true
     }
 
@@ -56,9 +83,7 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             R.id.action_logout -> {
-                DataStore.get(this).logout()
-                startActivity(Intent(this, LoginActivity::class.java))
-                finish()
+                authViewModel.logout()   // la session devient null -> observer -> LoginActivity
                 true
             }
             else -> super.onOptionsItemSelected(item)
