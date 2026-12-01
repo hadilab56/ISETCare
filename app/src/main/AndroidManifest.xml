@@ -29,21 +29,15 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".ui.MainActivity" />
         <activity
             android:name=".ui.RegisterActivity"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.EquipementActivity" />
+        <activity android:name=".ui.MainActivity" />
         <activity
-            android:name=".ui.SignalerActivity"
+            android:name=".ui.FormActivity"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.ReclamationActivity" />
-        <activity
-            android:name=".ui.InterventionActivity"
-            android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.NotificationsActivity" />
 
-        <!-- Écran de scan ZXing en portrait -->
+        <!-- ecran de scan en portrait -->
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="portrait"

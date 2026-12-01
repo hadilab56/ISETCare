@@ -1,101 +1,60 @@
 package tn.isetrades.isetcare.data.repository
 
 import android.content.SharedPreferences
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import tn.isetrades.isetcare.data.local.AppDatabase
-import tn.isetrades.isetcare.data.versEntite
-import tn.isetrades.isetcare.data.versModele
-import tn.isetrades.isetcare.model.Utilisateur
-import tn.isetrades.isetcare.network.ApiClient
-import tn.isetrades.isetcare.network.Dtos
-import tn.isetrades.isetcare.network.IsetCareApi
+import tn.isetrades.isetcare.data.local.UserEntity
+import tn.isetrades.isetcare.data.remote.ApiClient
+import tn.isetrades.isetcare.data.remote.LoginRequest
+import tn.isetrades.isetcare.data.remote.RegisterRequest
+import tn.isetrades.isetcare.data.remote.TokenResponse
 
-/**
- * AuthRepository : tout ce qui concerne l'identité de l'utilisateur.
- *  - connexion (POST /api/auth/login) et inscription (POST /api/auth/register) ;
- *  - session : le jeton JWT est stocké dans la table Room « utilisateurs » (ligne de l'utilisateur connecté) ;
- *  - déconnexion : suppression du jeton et du cache local.
- * Les données métier sont gérées par les autres Repositories.
- */
-class AuthRepository(
-    private val db: AppDatabase,
-    private val prefs: SharedPreferences
-) {
-    private val userDao = db.userDao()
+// connexion, inscription, session (jeton dans la table Room "utilisateur")
+class AuthRepository(private val db: AppDatabase, private val prefs: SharedPreferences) {
 
-    /** Utilisateur connecté, observé par AuthViewModel (null = pas de session). */
-    val utilisateurConnecte: Flow<Utilisateur?> =
-        userDao.observerSession().map { it?.versModele() }
+    val utilisateur = db.userDao().observer()
 
-    // ------------------------------------------------------------------ Serveur
-    fun serverUrl(): String = ApiClient.normaliser(prefs.getString(KEY_URL, ApiClient.DEFAULT_URL))
+    fun serverUrl(): String = prefs.getString("server_url", null) ?: ApiClient.URL_PAR_DEFAUT
 
     fun setServerUrl(url: String) {
-        prefs.edit().putString(KEY_URL, ApiClient.normaliser(url)).apply()
+        var u = url.trim().ifEmpty { ApiClient.URL_PAR_DEFAUT }
+        if (!u.startsWith("http")) u = "http://$u"
+        if (!u.endsWith("/")) u += "/"
+        prefs.edit().putString("server_url", u).apply()
     }
 
-    fun api(): IsetCareApi = ApiClient.get(serverUrl())
+    fun api() = ApiClient.get(serverUrl())
 
-    // ------------------------------------------------------------------ Session
-
-    /** Au démarrage : recharge le jeton enregistré dans Room pour les appels Retrofit. */
     suspend fun restaurerSession() {
-        ApiClient.setToken(userDao.session()?.token)
+        ApiClient.token = db.userDao().session()?.token
     }
 
-    suspend fun login(email: String, motDePasse: String): Resultat<Utilisateur> {
-        val res = appelApi { api().login(Dtos.LoginRequest(email.trim().lowercase(), motDePasse)) }
-        return ouvrirSession(res)
-    }
+    suspend fun login(email: String, motDePasse: String) =
+        ouvrirSession(appel { api().login(LoginRequest(email.trim().lowercase(), motDePasse)) })
 
-    suspend fun register(
-        prenom: String, nom: String, email: String, motDePasse: String,
-        departement: String, fonction: String
-    ): Resultat<Utilisateur> {
-        val req = Dtos.RegisterRequest(
-            nom.trim(), prenom.trim(), email.trim().lowercase(), motDePasse,
-            departement.trim(), fonction.trim()
-        )
-        return ouvrirSession(appelApi { api().register(req) })
-    }
+    suspend fun register(prenom: String, nom: String, email: String, motDePasse: String, fonction: String) =
+        ouvrirSession(appel { api().register(RegisterRequest(nom.trim(), prenom.trim(), email.trim().lowercase(), motDePasse, fonction)) })
 
-    /** Jeton reçu -> profil (GET /api/mobile/moi) -> enregistrement de la session dans Room. */
-    private suspend fun ouvrirSession(res: Resultat<Dtos.LoginResponse?>): Resultat<Utilisateur> {
+    private suspend fun ouvrirSession(res: Resultat<TokenResponse?>): Resultat<Unit> {
         val token = when (res) {
             is Resultat.Erreur -> return res
-            is Resultat.Succes -> res.donnees?.token
-        } ?: return Resultat.Erreur("Réponse du serveur invalide.")
+            is Resultat.Succes -> res.data?.token
+        } ?: return Resultat.Erreur("Réponse invalide du serveur.")
 
-        ApiClient.setToken(token)
-        return when (val profil = appelApi { api().moi() }) {
-            is Resultat.Erreur -> {
-                ApiClient.setToken(null)
-                profil
-            }
+        ApiClient.token = token
+        return when (val moi = appel { api().moi() }) {
+            is Resultat.Erreur -> { ApiClient.token = null; moi }
             is Resultat.Succes -> {
-                val user = profil.donnees ?: run {
-                    ApiClient.setToken(null)
-                    return Resultat.Erreur("Profil introuvable.")
-                }
-                withContext(Dispatchers.IO) {
-                    db.clearAllTables()                 // données d'un éventuel compte précédent
-                    userDao.enregistrer(user.versEntite(token))
-                }
-                Resultat.Succes(user)
+                val u = moi.data ?: return Resultat.Erreur("Profil introuvable.")
+                db.userDao().vider()
+                db.userDao().enregistrer(UserEntity(u.id, u.nom ?: "", u.email ?: "", u.role ?: "", token))
+                Resultat.Succes(Unit)
             }
         }
     }
 
-    /** Déconnexion (ou jeton expiré) : plus de jeton, cache vidé -> retour à l'écran de connexion. */
     suspend fun logout() {
-        ApiClient.setToken(null)
-        withContext(Dispatchers.IO) { db.clearAllTables() }
-    }
-
-    companion object {
-        private const val KEY_URL = "server_url"
+        ApiClient.token = null
+        db.userDao().vider()
+        db.reclamationDao().vider()
     }
 }
