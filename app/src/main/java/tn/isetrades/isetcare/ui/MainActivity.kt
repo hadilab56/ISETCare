@@ -7,23 +7,20 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 import tn.isetrades.isetcare.IsetCareApp
 import tn.isetrades.isetcare.R
 import tn.isetrades.isetcare.data.local.ReclamationEntity
 import tn.isetrades.isetcare.data.local.UserEntity
+import tn.isetrades.isetcare.databinding.ActivityMainBinding
+import tn.isetrades.isetcare.databinding.ItemReclamationBinding
 import tn.isetrades.isetcare.ui.viewmodel.AuthViewModel
 import tn.isetrades.isetcare.ui.viewmodel.ReclamationsViewModel
 import tn.isetrades.isetcare.ui.viewmodel.ViewModelFactory
@@ -38,26 +35,24 @@ class MainActivity : AppCompatActivity() {
 
     private val auth: AuthViewModel by viewModels { ViewModelFactory(application as IsetCareApp) }
     private val vm: ReclamationsViewModel by viewModels { ViewModelFactory(application as IsetCareApp) }
+    private lateinit var b: ActivityMainBinding
     private var user: UserEntity? = null
     private val adapter = ReclamationAdapter { ouvrir(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        setSupportActionBar(findViewById<MaterialToolbar>(R.id.toolbar))
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        setSupportActionBar(b.toolbar)
 
-        findViewById<RecyclerView>(R.id.list).apply {
-            layoutManager = LinearLayoutManager(this@MainActivity)
-            adapter = this@MainActivity.adapter
-        }
-        findViewById<EditText>(R.id.search).doAfterTextChanged { vm.rechercher(it.toString()) }
-        val fab = findViewById<FloatingActionButton>(R.id.fab)
-        fab.setOnClickListener { startActivity(Intent(this, FormActivity::class.java)) }
+        b.list.layoutManager = LinearLayoutManager(this)
+        b.list.adapter = adapter
+        b.search.doAfterTextChanged { vm.rechercher(it.toString()) }
+        b.fab.setOnClickListener { startActivity(Intent(this, FormActivity::class.java)) }
 
         // filtres par statut
-        val chips = findViewById<ChipGroup>(R.id.filtres)
         (listOf<String?>(null) + STATUTS.keys).forEach { statut ->
-            chips.addView(Chip(this).apply {
+            b.filtres.addView(Chip(this).apply {
                 tag = statut
                 isCheckable = true
                 isChecked = statut == null
@@ -72,24 +67,24 @@ class MainActivity : AppCompatActivity() {
                 finish()
             } else {
                 user = u
-                findViewById<TextView>(R.id.bonjour).text = "Bonjour ${u.nom}"
-                fab.visibility = if (u.estDeclarant) View.VISIBLE else View.GONE
+                b.bonjour.text = "Bonjour ${u.nom}"
+                b.fab.visibility = if (u.estDeclarant) View.VISIBLE else View.GONE
             }
         }
 
         vm.liste.observe(this) { liste ->
             adapter.submit(liste)
-            findViewById<View>(R.id.vide).visibility = if (liste.isEmpty()) View.VISIBLE else View.GONE
+            b.vide.visibility = if (liste.isEmpty()) View.VISIBLE else View.GONE
         }
         vm.compteurs.observe(this) { c ->
-            for (i in 0 until chips.childCount) {
-                val chip = chips.getChildAt(i) as Chip
+            for (i in 0 until b.filtres.childCount) {
+                val chip = b.filtres.getChildAt(i) as Chip
                 val statut = chip.tag as String?
                 chip.text = "${statut?.let { STATUTS[it] } ?: "Toutes"} (${c[statut ?: "TOUS"] ?: 0})"
             }
         }
         vm.etat.observe(this) { e ->
-            findViewById<View>(R.id.progress).visibility = if (e.chargement) View.VISIBLE else View.GONE
+            b.progress.visibility = if (e.chargement) View.VISIBLE else View.GONE
             e.erreur?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         }
     }
@@ -146,11 +141,7 @@ class ReclamationAdapter(private val onClick: (ReclamationEntity) -> Unit) :
 
     private var items: List<ReclamationEntity> = emptyList()
 
-    class VH(v: View) : RecyclerView.ViewHolder(v) {
-        val titre: TextView = v.findViewById(R.id.titre)
-        val description: TextView = v.findViewById(R.id.description)
-        val statut: TextView = v.findViewById(R.id.statut)
-    }
+    class VH(val b: ItemReclamationBinding) : RecyclerView.ViewHolder(b.root)
 
     fun submit(liste: List<ReclamationEntity>) {
         items = liste
@@ -158,15 +149,15 @@ class ReclamationAdapter(private val onClick: (ReclamationEntity) -> Unit) :
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_reclamation, parent, false))
+        VH(ItemReclamationBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun getItemCount() = items.size
 
     override fun onBindViewHolder(h: VH, i: Int) {
         val r = items[i]
-        h.titre.text = "${r.numero ?: ""} · ${r.categorie ?: "Non classée"} · ${date(r.dateCreation)}"
-        h.description.text = r.description
-        h.statut.text = STATUTS[r.statut] ?: r.statut
-        h.itemView.setOnClickListener { onClick(r) }
+        h.b.titre.text = "${r.numero ?: ""} · ${r.categorie ?: "Non classée"} · ${date(r.dateCreation)}"
+        h.b.description.text = r.description
+        h.b.statut.text = STATUTS[r.statut] ?: r.statut
+        h.b.root.setOnClickListener { onClick(r) }
     }
 }
