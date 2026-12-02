@@ -12,11 +12,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import tn.isetrades.isetcare.IsetCareApp
 import tn.isetrades.isetcare.data.local.ReclamationEntity
+import tn.isetrades.isetcare.data.remote.InterventionRequest
 import tn.isetrades.isetcare.data.remote.ReclamationRequest
 import tn.isetrades.isetcare.data.repository.AuthRepository
 import tn.isetrades.isetcare.data.repository.EquipementRepository
 import tn.isetrades.isetcare.data.repository.ReclamationRepository
 import tn.isetrades.isetcare.data.repository.Resultat
+import tn.isetrades.isetcare.data.repository.TechnicienRepository
 
 // etat d'un ecran : chargement + message d'erreur
 data class Etat(val chargement: Boolean = false, val erreur: String? = null)
@@ -70,8 +72,12 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
 class ReclamationsViewModel(
     private val reclamations: ReclamationRepository,
     private val equipements: EquipementRepository,
+    private val technicien: TechnicienRepository,
     private val auth: AuthRepository
 ) : ViewModel() {
+
+    // historique affiche dans le detail d'une reclamation
+    val interventions = technicien.interventions.asLiveData()
 
     private val filtre = MutableStateFlow<String?>(null)   // null = tous les statuts
     private val recherche = MutableStateFlow("")
@@ -94,7 +100,11 @@ class ReclamationsViewModel(
     fun filtrer(statut: String?) { filtre.value = statut }
     fun rechercher(texte: String) { recherche.value = texte }
 
-    fun rafraichir() = executer { equipements.rafraichir(); reclamations.rafraichir() }
+    fun rafraichir() = executer {
+        equipements.rafraichir()
+        technicien.rafraichirInterventions()
+        reclamations.rafraichir()
+    }
 
     fun supprimer(id: Long) = executer { reclamations.supprimer(id) }
 
@@ -157,13 +167,67 @@ class FormViewModel(
     }
 }
 
+// ------------------------------------------------------------------ technicien : saisir une intervention
+class InterventionViewModel(private val technicien: TechnicienRepository) : ViewModel() {
+
+    private val _etat = MutableLiveData(Etat())
+    val etat: LiveData<Etat> = _etat
+
+    private val _termine = MutableLiveData(false)
+    val termine: LiveData<Boolean> = _termine
+
+    fun enregistrer(reclamationId: Long, diagnostic: String, action: String, cout: String, resolu: Boolean) {
+        if (diagnostic.isBlank()) return run { _etat.value = Etat(erreur = "Le diagnostic est obligatoire.") }
+        val montant = if (cout.isBlank()) 0.0 else cout.replace(',', '.').toDoubleOrNull()
+        if (montant == null || montant < 0) return run { _etat.value = Etat(erreur = "Coût invalide.") }
+        val req = InterventionRequest(reclamationId, diagnostic.trim(), action.trim(), montant, resolu, System.currentTimeMillis())
+        _etat.value = Etat(chargement = true)
+        viewModelScope.launch {
+            when (val r = technicien.ajouterIntervention(req)) {
+                is Resultat.Succes -> { _etat.value = Etat(); _termine.value = true }
+                is Resultat.Erreur -> _etat.value = Etat(erreur = r.message)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ technicien : maintenances preventives
+class MaintenancesViewModel(
+    private val technicien: TechnicienRepository,
+    equipements: EquipementRepository
+) : ViewModel() {
+
+    val liste = technicien.maintenances.asLiveData()
+    val equipements = equipements.equipements.asLiveData()
+
+    private val _etat = MutableLiveData(Etat())
+    val etat: LiveData<Etat> = _etat
+
+    fun rafraichir() = executer { technicien.rafraichirMaintenances() }
+
+    fun realiser(id: Long, rapport: String) =
+        executer { technicien.realiser(id, rapport.trim().ifEmpty { "Maintenance réalisée." }) }
+
+    private fun executer(action: suspend () -> Resultat<Unit>) {
+        _etat.value = Etat(chargement = true)
+        viewModelScope.launch {
+            _etat.value = when (val r = action()) {
+                is Resultat.Succes -> Etat()
+                is Resultat.Erreur -> Etat(erreur = r.message)
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ fabrique
 class ViewModelFactory(private val app: IsetCareApp) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
         AuthViewModel::class.java -> AuthViewModel(app.auth)
-        ReclamationsViewModel::class.java -> ReclamationsViewModel(app.reclamations, app.equipements, app.auth)
+        ReclamationsViewModel::class.java -> ReclamationsViewModel(app.reclamations, app.equipements, app.technicien, app.auth)
         FormViewModel::class.java -> FormViewModel(app.reclamations, app.equipements)
+        InterventionViewModel::class.java -> InterventionViewModel(app.technicien)
+        MaintenancesViewModel::class.java -> MaintenancesViewModel(app.technicien, app.equipements)
         else -> throw IllegalArgumentException(modelClass.name)
     } as T
 }

@@ -17,6 +17,7 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import tn.isetrades.isetcare.IsetCareApp
 import tn.isetrades.isetcare.R
+import tn.isetrades.isetcare.data.local.InterventionEntity
 import tn.isetrades.isetcare.data.local.ReclamationEntity
 import tn.isetrades.isetcare.data.local.UserEntity
 import tn.isetrades.isetcare.databinding.ActivityMainBinding
@@ -37,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private val vm: ReclamationsViewModel by viewModels { ViewModelFactory(application as IsetCareApp) }
     private lateinit var b: ActivityMainBinding
     private var user: UserEntity? = null
+    private var interventions: List<InterventionEntity> = emptyList()
     private val adapter = ReclamationAdapter { ouvrir(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,7 +52,6 @@ class MainActivity : AppCompatActivity() {
         b.search.doAfterTextChanged { vm.rechercher(it.toString()) }
         b.fab.setOnClickListener { startActivity(Intent(this, FormActivity::class.java)) }
 
-        // filtres par statut
         (listOf<String?>(null) + STATUTS.keys).forEach { statut ->
             b.filtres.addView(Chip(this).apply {
                 tag = statut
@@ -69,8 +70,11 @@ class MainActivity : AppCompatActivity() {
                 user = u
                 b.bonjour.text = "Bonjour ${u.nom}"
                 b.fab.visibility = if (u.estDeclarant) View.VISIBLE else View.GONE
+                b.sousTitre.text = if (u.estTechnicien) "Réclamations qui me sont affectées" else "Mes réclamations"
+                invalidateOptionsMenu()
             }
         }
+        vm.interventions.observe(this) { interventions = it }
 
         vm.liste.observe(this) { liste ->
             adapter.submit(liste)
@@ -97,19 +101,38 @@ class MainActivity : AppCompatActivity() {
     // nouvelle reclamation : on peut la modifier ou la supprimer ; sinon on affiche le detail
     private fun ouvrir(r: ReclamationEntity) {
         val details = "Statut : ${STATUTS[r.statut] ?: r.statut}\nCatégorie : ${r.categorie ?: "-"}\n" +
-            "Priorité : ${PRIORITES[r.priorite] ?: r.priorite}\nDate : ${date(r.dateCreation)}\n\n${r.description}"
+            "Priorité : ${PRIORITES[r.priorite] ?: r.priorite}\nDate : ${date(r.dateCreation)}\n\n${r.description}" +
+            historique(r.id)
         val dialog = MaterialAlertDialogBuilder(this).setTitle("Réclamation ${r.numero ?: ""}").setMessage(details)
         val modifiable = r.statut == "NOUVEAU" && user?.estDeclarant == true && r.demandeurId == user?.id
-        if (modifiable) {
-            dialog.setPositiveButton("Modifier") { _, _ ->
-                startActivity(Intent(this, FormActivity::class.java).putExtra("id", r.id))
+        // technicien : il saisit une intervention tant que la panne n'est pas resolue
+        val intervenir = user?.estTechnicien == true && r.statut != "RESOLU"
+        when {
+            modifiable -> {
+                dialog.setPositiveButton("Modifier") { _, _ ->
+                    startActivity(Intent(this, FormActivity::class.java).putExtra("id", r.id))
+                }
+                dialog.setNegativeButton("Supprimer") { _, _ -> confirmerSuppression(r) }
+                dialog.setNeutralButton("Fermer", null)
             }
-            dialog.setNegativeButton("Supprimer") { _, _ -> confirmerSuppression(r) }
-            dialog.setNeutralButton("Fermer", null)
-        } else {
-            dialog.setPositiveButton("Fermer", null)
+            intervenir -> {
+                dialog.setPositiveButton("Saisir une intervention") { _, _ ->
+                    startActivity(Intent(this, InterventionActivity::class.java)
+                        .putExtra("reclamationId", r.id).putExtra("numero", r.numero))
+                }
+                dialog.setNegativeButton("Fermer", null)
+            }
+            else -> dialog.setPositiveButton("Fermer", null)
         }
         dialog.show()
+    }
+
+    private fun historique(reclamationId: Long): String {
+        val liste = interventions.filter { it.reclamationId == reclamationId }
+        if (liste.isEmpty()) return "\n\nAucune intervention."
+        return "\n\nInterventions :\n" + liste.joinToString("\n") {
+            "• ${date(it.dateDebut)} : ${it.diagnostic}" + if (it.resolu) " (résolu)" else ""
+        }
     }
 
     private fun confirmerSuppression(r: ReclamationEntity) {
@@ -122,10 +145,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main_menu, menu)
+        menu.findItem(R.id.action_maintenances).isVisible = user?.estTechnicien == true
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.action_maintenances) {
+            startActivity(Intent(this, MaintenancesActivity::class.java))
+            return true
+        }
         if (item.itemId == R.id.action_logout) {
             auth.logout()
             return true

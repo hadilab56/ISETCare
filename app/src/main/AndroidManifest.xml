@@ -36,6 +36,10 @@
         <activity
             android:name=".ui.FormActivity"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.InterventionActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MaintenancesActivity" />
 
         <!-- ecran de scan en portrait -->
         <activity

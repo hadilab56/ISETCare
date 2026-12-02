@@ -56,5 +56,7 @@ class AuthRepository(private val db: AppDatabase, private val prefs: SharedPrefe
         ApiClient.token = null
         db.userDao().vider()
         db.reclamationDao().vider()
+        db.interventionDao().vider()
+        db.maintenanceDao().vider()
     }
 }

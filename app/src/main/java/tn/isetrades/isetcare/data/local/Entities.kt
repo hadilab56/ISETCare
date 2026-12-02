@@ -13,6 +13,7 @@ data class UserEntity(
     val token: String
 ) {
     val estDeclarant get() = role == "PROFESSEUR" || role == "PERSONNEL"
+    val estTechnicien get() = role == "TECHNICIEN"
 }
 
 // meme format que l'API (/api/mobile/equipements)
@@ -41,3 +42,29 @@ data class ReclamationEntity(
     val statut: String? = null,     // NOUVEAU, EN_COURS, RESOLU
     val dateCreation: Long = 0
 )
+
+// meme format que l'API (/api/mobile/interventions)
+@Entity(tableName = "interventions")
+data class InterventionEntity(
+    @PrimaryKey val id: Long = 0,
+    val reclamationId: Long = 0,
+    val technicienId: Long = 0,
+    val diagnostic: String? = null,
+    val action: String? = null,
+    val dateDebut: Long = 0,
+    val resolu: Boolean = false,
+    val cout: Double = 0.0
+)
+
+// meme format que l'API (/api/mobile/maintenances)
+@Entity(tableName = "maintenances")
+data class MaintenanceEntity(
+    @PrimaryKey val id: Long = 0,
+    val equipementId: Long = 0,
+    val titre: String? = null,
+    val datePlanifiee: Long = 0,
+    val dateRealisation: Long = 0,   // 0 = pas encore faite
+    val rapport: String? = null
+) {
+    val realisee get() = dateRealisation > 0
+}

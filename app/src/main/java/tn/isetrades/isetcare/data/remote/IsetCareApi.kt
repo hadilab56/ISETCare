@@ -11,6 +11,8 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import tn.isetrades.isetcare.data.local.EquipementEntity
+import tn.isetrades.isetcare.data.local.InterventionEntity
+import tn.isetrades.isetcare.data.local.MaintenanceEntity
 import tn.isetrades.isetcare.data.local.ReclamationEntity
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +41,19 @@ interface IsetCareApi {
 
     @DELETE("api/mobile/reclamations/{id}")
     suspend fun supprimer(@Path("id") id: Long): Response<Unit>
+
+    // technicien
+    @GET("api/mobile/interventions")
+    suspend fun interventions(): Response<List<InterventionEntity>>
+
+    @POST("api/mobile/interventions")
+    suspend fun ajouterIntervention(@Body body: InterventionRequest): Response<Unit>
+
+    @GET("api/mobile/maintenances")
+    suspend fun maintenances(): Response<List<MaintenanceEntity>>
+
+    @PUT("api/mobile/maintenances/{id}/realisation")
+    suspend fun realiser(@Path("id") id: Long, @Body body: RealisationRequest): Response<Unit>
 }
 
 data class LoginRequest(val email: String, val motDePasse: String)
@@ -46,6 +61,8 @@ data class RegisterRequest(val nom: String, val prenom: String, val email: Strin
 data class TokenResponse(val token: String?)
 data class UserDto(val id: Long, val nom: String?, val email: String?, val role: String?)
 data class ReclamationRequest(val equipementId: Long?, val description: String, val categorie: String, val priorite: String)
+data class InterventionRequest(val reclamationId: Long, val diagnostic: String, val action: String, val cout: Double, val resolu: Boolean, val dateDebut: Long)
+data class RealisationRequest(val rapport: String)
 data class ErreurDto(val message: String?)
 
 object ApiClient {

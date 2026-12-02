@@ -71,11 +71,53 @@ interface ReclamationDao {
     }
 }
 
-@Database(entities = [UserEntity::class, EquipementEntity::class, ReclamationEntity::class], version = 3, exportSchema = false)
+@Dao
+interface InterventionDao {
+    @Query("SELECT * FROM interventions ORDER BY dateDebut DESC")
+    fun observer(): Flow<List<InterventionEntity>>
+
+    @Query("DELETE FROM interventions")
+    suspend fun vider()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun inserer(items: List<InterventionEntity>)
+
+    @Transaction
+    suspend fun remplacer(items: List<InterventionEntity>) {
+        vider()
+        inserer(items)
+    }
+}
+
+@Dao
+interface MaintenanceDao {
+    // a faire d'abord (par date), puis celles deja realisees
+    @Query("SELECT * FROM maintenances ORDER BY dateRealisation > 0, datePlanifiee")
+    fun observer(): Flow<List<MaintenanceEntity>>
+
+    @Query("DELETE FROM maintenances")
+    suspend fun vider()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun inserer(items: List<MaintenanceEntity>)
+
+    @Transaction
+    suspend fun remplacer(items: List<MaintenanceEntity>) {
+        vider()
+        inserer(items)
+    }
+}
+
+@Database(
+    entities = [UserEntity::class, EquipementEntity::class, ReclamationEntity::class, InterventionEntity::class, MaintenanceEntity::class],
+    version = 4, exportSchema = false
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun userDao(): UserDao
     abstract fun equipementDao(): EquipementDao
     abstract fun reclamationDao(): ReclamationDao
+    abstract fun interventionDao(): InterventionDao
+    abstract fun maintenanceDao(): MaintenanceDao
 
     companion object {
         fun creer(context: Context) =
